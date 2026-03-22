@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RL Resource Allocation Engine</title>
+    <style>
+        body {
+            background-color: #0d1117;
+            color: #c9d1d9;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+        }
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #30363d;
+            padding-bottom: 15px;
+            margin-bottom: 20px;
+        }
+        h2 { margin: 0; color: #58a6ff; }
+        
+        .controls {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+            background: #161b22;
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #30363d;
+            align-items: center;
+        }
+        button {
+            background-color: #238636;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            cursor: pointer;
+            font-weight: bold;
+            border-radius: 6px;
+            transition: 0.2s;
+        }
+        button:hover { background-color: #2ea043; }
+        .btn-spike { background-color: #8957e5; }
+        .btn-spike:hover { background-color: #9e6bff; }
+        
+        .toggle-container {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-left: auto;
+            font-weight: bold;
+        }
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 50px;
+            height: 24px;
+        }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #ccc;
+            transition: .4s;
+            border-radius: 34px;
+        }
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 16px;
+            width: 16px;
+            left: 4px;
+            bottom: 4px;
+            background-color: white;
+            transition: .4s;
+            border-radius: 50%;
+        }
+        input:checked + .slider { background-color: #58a6ff; }
+        input:checked + .slider:before { transform: translateX(26px); }
+
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        .metric-card {
+            background: #161b22;
+            padding: 15px;
+            border-radius: 6px;
+            border: 1px solid #30363d;
+            text-align: center;
+        }
+        .metric-val { font-size: 24px; font-weight: bold; color: #58a6ff; margin-top: 5px; }
+        .val-warning { color: #f85149; }
+
+        .cluster {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+        .node {
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 8px;
+            padding: 15px;
+            width: 250px;
+            transition: all 0.3s ease;
+        }
+        .node-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 15px;
+            font-weight: bold;
+            color: #8b949e;
+        }
+        .bar-container {
+            background: #010409;
+            border-radius: 4px;
+            height: 12px;
+            width: 100%;
+            margin-bottom: 10px;
+            overflow: hidden;
+        }
+        .bar-fill {
+            height: 100%;
+            background: #3fb950;
+            width: 0%;
+            transition: width 0.5s ease, background-color 0.3s ease;
+        }
+        .label { font-size: 12px; margin-bottom: 3px; display: flex; justify-content: space-between;}
+        
+        .status-optimal { border-top: 3px solid #3fb950; }
+        .status-stressed { border-top: 3px solid #d29922; }
+        .status-starving { border-top: 3px solid #f85149; animation: pulse 1s infinite; }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(248, 81, 73, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(248, 81, 73, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(248, 81, 73, 0); }
+        }
+        
+        #systemLogs {
+            margin-top: 20px;
+            background: #010409;
+            padding: 15px;
+            border-radius: 6px;
+            border: 1px solid #30363d;
+            height: 120px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 13px;
+        }
+        .log-entry { margin-bottom: 5px; border-bottom: 1px solid #21262d; padding-bottom: 2px;}
+    </style>
+</head>
+<body>
+
+    <header>
+        <div>
+            <h2>Intelligent Resource Allocation Engine</h2>
+            <small>Environment: Production Cluster | Orchestrator: Kubernetes</small>
+        </div>
+    </header>
+
+    <div class="metrics">
+        <div class="metric-card">
+            <div>Active Nodes</div>
+            <div class="metric-val" id="m-nodes">3</div>
+        </div>
+        <div class="metric-card">
+            <div>Avg Cluster Utilization</div>
+            <div class="metric-val" id="m-util">45%</div>
+        </div>
+        <div class="metric-card">
+            <div>Starvation Events Prevented</div>
+            <div class="metric-val" id="m-starve" style="color: #3fb950;">0</div>
+        </div>
+        <div class="metric-card">
+            <div>API Latency</div>
+            <div class="metric-val" id="m-latency">12ms</div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button class="btn-spike" onclick="triggerTrafficSpike()">⚡ Simulate Traffic Spike</button>
+        <button onclick="resetCluster()">Reset Cluster</button>
+        
+        <div class="toggle-container">
+            <span>RL Autoscaler (AI)</span>
+            <label class="switch">
+                <input type="checkbox" id="aiToggle" checked>
+                <span class="slider"></span>
+            </label>
+        </div>
+    </div>
+
+    <div class="cluster" id="clusterContainer">
+        </div>
+
+    <div id="systemLogs">
+        <div class="log-entry" style="color: #58a6ff;">[SYSTEM] Cluster initialized. 3 Nodes provisioned.</div>
+    </div>
+
+    <script>
+        let nodes = [];
+        let totalTrafficLoad = 135; // Distribute this across nodes
+        let starvationPrevented = 0;
+        let baseNodeCount = 3;
+
+        function initNodes() {
+            nodes = [];
+            for(let i=1; i<=baseNodeCount; i++) {
+                nodes.push({ id: `node-k8s-${i}`, cpu: 0, mem: Math.floor(Math.random() * 20 + 30) });
+            }
+            distributeLoad();
+        }
+
+        function distributeLoad() {
+            let loadPerNode = totalTrafficLoad / nodes.length;
+            let totalUtil = 0;
+            
+            nodes.forEach(node => {
+                // Add tiny variance
+                node.cpu = Math.min(100, Math.max(5, loadPerNode + (Math.random() * 10 - 5)));
+                totalUtil += node.cpu;
+            });
+
+            document.getElementById('m-nodes').innerText = nodes.length;
+            document.getElementById('m-util').innerText = Math.round(totalUtil / nodes.length) + "%";
+            
+            // Adjust latency based on load
+            let avgUtil = totalUtil / nodes.length;
+            let latency = avgUtil > 85 ? Math.floor(Math.random() * 200 + 100) : Math.floor(Math.random() * 10 + 10);
+            document.getElementById('m-latency').innerText = latency + "ms";
+            
+            if(avgUtil > 85) {
+                document.getElementById('m-latency').classList.add('val-warning');
+            } else {
+                document.getElementById('m-latency').classList.remove('val-warning');
+            }
+
+            renderNodes();
+            checkAutoscale(avgUtil);
+        }
+
+        function renderNodes() {
+            const container = document.getElementById('clusterContainer');
+            container.innerHTML = '';
+
+            nodes.forEach(node => {
+                let statusClass = 'status-optimal';
+                let color = '#3fb950'; // green
+                let statusText = 'Optimal';
+
+                if (node.cpu > 90) {
+                    statusClass = 'status-starving';
+                    color = '#f85149'; // red
+                    statusText = 'Starving';
+                } else if (node.cpu > 75) {
+                    statusClass = 'status-stressed';
+                    color = '#d29922'; // yellow
+                    statusText = 'Stressed';
+                }
+
+                container.innerHTML += `
+                    <div class="node ${statusClass}">
+                        <div class="node-header">
+                            <span>${node.id}</span>
+                            <span style="color:${color}; font-size:12px;">${statusText}</span>
+                        </div>
+                        
+                        <div class="label"><span>CPU Compute</span><span>${Math.round(node.cpu)}%</span></div>
+                        <div class="bar-container">
+                            <div class="bar-fill" style="width: ${node.cpu}%; background-color: ${color};"></div>
+                        </div>
+
+                        <div class="label"><span>Memory Allocation</span><span>${Math.round(node.mem)}%</span></div>
+                        <div class="bar-container">
+                            <div class="bar-fill" style="width: ${node.mem}%; background-color: #58a6ff;"></div>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        function logEvent(msg, isAlert = false, isSuccess = false) {
+            const logs = document.getElementById('systemLogs');
+            let color = '#c9d1d9';
+            if(isAlert) color = '#f85149';
+            if(isSuccess) color = '#3fb950';
+            
+            logs.innerHTML = `<div class="log-entry" style="color: ${color};">[${new Date().toLocaleTimeString()}] ${msg}</div>` + logs.innerHTML;
+        }
+
+        function triggerTrafficSpike() {
+            totalTrafficLoad += 200; // Massive spike
+            logEvent("WARNING: Massive traffic ingress detected! Load surging.", true);
+            distributeLoad();
+        }
+
+        function checkAutoscale(avgUtil) {
+            const isAiEnabled = document.getElementById('aiToggle').checked;
+            
+            if (avgUtil > 80 && isAiEnabled) {
+                logEvent("AI Engine detected starvation risk. Triggering Kubernetes Autoscaling API...");
+                
+                // Simulate API delay
+                setTimeout(() => {
+                    nodes.push({ id: `node-k8s-${nodes.length + 1}`, cpu: 0, mem: 35 });
+                    nodes.push({ id: `node-k8s-${nodes.length + 1}`, cpu: 0, mem: 32 });
+                    starvationPrevented += 2;
+                    document.getElementById('m-starve').innerText = starvationPrevented;
+                    
+                    logEvent("SUCCESS: 2 new nodes dynamically provisioned. Rebalancing traffic.", false, true);
+                    distributeLoad();
+                }, 1500);
+            } else if (avgUtil > 90 && !isAiEnabled) {
+                logEvent("CRITICAL: Resources starved. API requests dropping. Enable AI to auto-scale!", true);
+            }
+        }
+
+        function resetCluster() {
+            totalTrafficLoad = 135;
+            initNodes();
+            logEvent("Cluster manually reset to baseline.", false, true);
+        }
+
+        // Run initial setup
+        initNodes();
+        
+        // Background flux
+        setInterval(() => {
+            if(totalTrafficLoad > 135) totalTrafficLoad -= 15; // Slowly cool down
+            distributeLoad();
+        }, 3000);
+
+    </script>
+</body>
+</html>
